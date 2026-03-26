@@ -1,0 +1,12 @@
+apiVersion: app.redislabs.com/v1
+kind: RedisEnterpriseCluster
+metadata:
+  name: rec-demo
+  namespace: redis-demo
+spec:
+  nodes: 1
+  storageClassName: gp2-csi
+  services:
+    apiService:
+      type: ClusterIP
+  uiServiceType: LoadBalancer

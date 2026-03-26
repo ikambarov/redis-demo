@@ -1,0 +1,10 @@
+apiVersion: app.redislabs.com/v1alpha1
+kind: RedisEnterpriseDatabase
+metadata:
+  name: redb-demo
+  namespace: redis-demo
+spec:
+  memorySize: 1GB
+  redisEnterpriseCluster:
+    name: rec-demo
+
