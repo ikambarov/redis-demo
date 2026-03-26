@@ -1,0 +1,39 @@
+---
+- name: Create Redis Enterprise Database
+  hosts: localhost
+  gather_facts: false
+  vars:
+    db_name: redb-demo
+    namespace: redis-playground
+    rec_name: rec-demo
+    memory_size: 1GB
+
+  tasks:
+    - name: Deploy Redis Enterprise Database
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: app.redislabs.com/v1alpha1
+          kind: RedisEnterpriseDatabase
+          metadata:
+            name: "{{ db_name }}"
+            namespace: "{{ namespace }}"
+          spec:
+            memorySize: "{{ memory_size }}"
+            redisEnterpriseCluster:
+              name: "{{ rec_name }}"
+
+    - name: Wait for Redis Enterprise Database to be ready
+      kubernetes.core.k8s_info:
+        api_version: app.redislabs.com/v1alpha1
+        kind: RedisEnterpriseDatabase
+        name: "{{ db_name }}"
+        namespace: "{{ namespace }}"
+      register: redb_info
+      until: redb_info.resources[0].status.internalEndpoints is defined
+      retries: 20
+      delay: 10
+
+    - name: Display Redis Enterprise Database internal endpoint
+      debug:
+        msg: "Database internal endpoint: {{ redb_info.resources[0].status.internalEndpoints[0].host }}:{{ redb_info.resources[0].status.internalEndpoints[0].port }}"

@@ -1,0 +1,56 @@
+---
+- name: Install Redis Enterprise Operator from OpenShift Service Catalog
+  hosts: localhost
+  gather_facts: false
+  vars:
+    operator_namespace: redis-playground
+    operator_name: redis-enterprise-operator-cert
+    catalog_source: certified-operators
+    channel: production
+
+  tasks:
+    - name: Create namespace for Redis Enterprise Operator
+      kubernetes.core.k8s:
+        name: "{{ operator_namespace }}"
+        api_version: v1
+        kind: Namespace
+        state: present
+
+    - name: Create OperatorGroup
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: operators.coreos.com/v1
+          kind: OperatorGroup
+          metadata:
+            name: redis-operator-group
+            namespace: "{{ operator_namespace }}"
+          spec:
+            targetNamespaces:
+              - "{{ operator_namespace }}"
+
+    - name: Create Subscription for Redis Enterprise Operator
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: operators.coreos.com/v1alpha1
+          kind: Subscription
+          metadata:
+            name: "{{ operator_name }}"
+            namespace: "{{ operator_namespace }}"
+          spec:
+            channel: "{{ channel }}"
+            installPlanApproval: Automatic
+            name: "{{ operator_name }}"
+            source: "{{ catalog_source }}"
+            sourceNamespace: openshift-marketplace
+
+    - name: Wait for operator deployment
+      kubernetes.core.k8s_info:
+        kind: Deployment
+        namespace: "{{ operator_namespace }}"
+        name: redis-enterprise-operator
+      register: operator_info
+      until: operator_info.resources | length > 0 and operator_info.resources[0].status.readyReplicas | default(0) > 0
+      retries: 30
+      delay: 10

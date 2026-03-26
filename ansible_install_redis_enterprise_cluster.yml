@@ -1,0 +1,82 @@
+---
+- name: Install Redis Enterprise Cluster
+  hosts: localhost
+  gather_facts: false
+  vars:
+    rec_name: rec-demo
+    rec_namespace: redis-playground
+    rec_nodes: 1
+    storage_class: gp2-csi
+    api_service_type: ClusterIP
+    ui_service_type: LoadBalancer
+
+  tasks:
+    - name: Create namespace
+      kubernetes.core.k8s:
+        name: "{{ rec_namespace }}"
+        api_version: v1
+        kind: Namespace
+        state: present
+
+    - name: Deploy Redis Enterprise Cluster
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: app.redislabs.com/v1
+          kind: RedisEnterpriseCluster
+          metadata:
+            name: "{{ rec_name }}"
+            namespace: "{{ rec_namespace }}"
+          spec:
+            nodes: "{{ rec_nodes }}"
+            storageClassName: "{{ storage_class }}"
+            services:
+              apiService:
+                type: "{{ api_service_type }}"
+            uiServiceType: "{{ ui_service_type }}"
+
+    - name: Wait for Redis Enterprise Cluster to be ready
+      kubernetes.core.k8s_info:
+        kind: RedisEnterpriseCluster
+        name: "{{ rec_name }}"
+        namespace: "{{ rec_namespace }}"
+      register: rec_status
+      until: rec_status.resources[0].status.state == "Running"
+      retries: 30
+      delay: 10
+    
+    - name: Lookup Redis Enterprise API service
+      kubernetes.core.k8s_info:
+        kind: Service
+        api_version: v1
+        namespace: "{{ rec_namespace }}"
+        name: "{{ rec_name }}"
+      register: rec_api_service
+
+    - name: Lookup Redis Enterprise UI service
+      kubernetes.core.k8s_info:
+        kind: Service
+        api_version: v1
+        namespace: "{{ rec_namespace }}"
+        name: "{{ rec_name }}-ui"
+      register: rec_ui_service
+
+    - name: Display Redis Enterprise service endpoints
+      debug:
+        msg: |
+          API service: {{ rec_api_service.resources[0].spec.clusterIP }}:{{ rec_api_service.resources[0].spec.ports[0].port }}
+          UI service: {{ rec_ui_service.resources[0].spec.clusterIP }}:{{ rec_ui_service.resources[0].spec.ports[0].port }}
+
+    - name: Fetch Redis Enterprise credentials from secret
+      kubernetes.core.k8s_info:
+        kind: Secret
+        api_version: v1
+        namespace: "{{ rec_namespace }}"
+        name: "{{ rec_name }}"
+      register: rec_secret
+
+    - name: Display Redis Enterprise credentials
+      debug:
+        msg: |
+          Username: {{ rec_secret.resources[0].data.username | b64decode }}
+          Password: {{ rec_secret.resources[0].data.password | b64decode }}
